@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Mailinblack • Recommandateur de Bundles v2.5</title>
+  <title>Mailinblack • Recommandateur de Bundles v2.4</title>
   <style>
     :root{--bg:#0f1226;--card:#14183a;--ink:#eef1ff;--muted:#9aa3c7;--accent:#8b9bff;--good:#00d19a;--warn:#ffb547;--bad:#ff6b6b;--chip:#2a2f59;--chip-on:#3a4080;--border:#2a2f59;--shadow:0 10px 30px rgba(0,0,0,.35)}
     *{box-sizing:border-box}body{margin:0;background:linear-gradient(180deg,#0b0e21,#0f1226);color:var(--ink);font:14px/1.35 system-ui,Segoe UI,Roboto,Helvetica,Arial}
@@ -58,11 +58,12 @@
 <body>
   <div class="wrap">
     <div style="margin-bottom:16px">
-      <h1>🔮 Recommandateur de Bundles – Mailinblack v2.5</h1>
+      <h1>🔮 Recommandateur de Bundles – Mailinblack v2.4b</h1>
       <p class="muted">Sélectionne le contexte client, clique sur <b>Recommander</b> et obtiens un bundle <i>expliqué</i> (scores, raisons, effort, incentives). Version démo autonome – pas de dépendances.</p>
     </div>
+  <div id="errBox" class="hint" style="display:none;background:#2a0f0f;border:1px solid #7a2d2d;color:#ffb3b3;padding:8px 10px;border-radius:10px;margin:10px 0">Une erreur JavaScript est survenue. Ouvre la console pour le détail.</div>
 
-    <div class="grid">
+  <div class="grid">
       <!-- LEFT: FORM -->
       <div class="card">
         <h2>Contexte client</h2>
@@ -129,7 +130,7 @@
           <div class="kpi"><div class="val" id="kIncent">–</div><div class="muted">Incentives</div></div>
         </div>
 
-        <h3 style="margin-top:14px">Produits recommandés <span class="hint">(Protect Out = relais SMTP sortant, compatible avec filtrage entrant tiers)</span></h3>
+        <h3 style="margin-top:14px">Produits recommandés</h3>
         <div class="tags" id="recos"></div>
 
         <h3 style="margin-top:14px">Détail des scores</h3>
@@ -142,12 +143,11 @@
       </div>
     </div>
 
-    <div class="footer">v2.5 – Ajout <b>Protect Out (SMTP sortant)</b>, pastille « Usurpation sortante », règles: Protect Out vendable même avec filtrage entrant existant. Gating/effort adaptés, incentives MAJ.</div>
+    <div class="footer">v2.4b – Protect Out **non compté** dans la limite de produits (add-on), uniquement si Essential; règle ≥51 ⇒ Advanced; pas de Protect si filtrage entrant existant; effort-gating conservateur; auto-tests maj.</div>
   </div>
 
 <script>
-// ========= ENGINE (identique à la version TS mais en JS pur) =========
-const OUT_HELP = "Pré-requis Protect Out: SPF include Mailinblack + IP auth ou SASL; connecter le SMTP sortant au serveur MIB (voir doc).";
+// ========= ENGINE (JS pur) =========
 const inArr=(arr,...vals)=>vals.some(v=>arr.includes(v));
 const segOf=t=> (t==="1-10"||t==="11-50")?"1-50":(t==="51-100"||t==="101-250")?"51-250":(t==="250-1000")?"251-1000":"1000+";
 const Effort={Essential:.5,Coach:.5,Sikker:1.0,Advanced:1.5,Academy:1.0,ProtectOut:.5};
@@ -227,39 +227,23 @@ function scoreAcademy(c){let s=0,r=[];
 function applyVerticalTweaks(S,R,c){
   if(["Santé","Administration"].includes(c.secteur)){S.Coach+=1;R.Coach.push("Vertical:+1 Coach");S.Academy+=1;R.Academy.push("Vertical:+1 Academy");S.Sikker+=1;R.Sikker.push("Vertical:+1 Sikker");}
   if(c.secteur==="Industrie"){S.Sikker+=2;R.Sikker.push("Industrie:+2");S.Coach+=1;R.Coach.push("Industrie:+1");}
-  if(c.secteur==="Finance"){S.Advanced+=1;R.Advanced.push("Finance:+1");S.Coach+=1;R.Coach.push("Finance:+1");S.Academy+=1;R.Academy.push("Finance:+1");S.ProtectOut=(S.ProtectOut||0)+1;R.ProtectOut.push("Finance:+1 (réputation IP / envois)");}
+  if(c.secteur==="Finance"){S.Advanced+=1;R.Advanced.push("Finance:+1");S.Coach+=1;R.Coach.push("Finance:+1");S.Academy+=1;R.Academy.push("Finance:+1");}
   if(c.secteur==="Éducation"){S.Academy+=1;R.Academy.push("Éducation:+1");S.Coach+=1;R.Coach.push("Éducation:+1");}
-  if(c.secteur==="BTP"||c.secteur==="Commerce"){S.Academy-=1;R.Academy.push("BTP/Commerce:-1");S.Coach+=1;R.Coach.push("BTP/Commerce:+1");S.ProtectOut=(S.ProtectOut||0)+1;R.ProtectOut.push("Retail:+1 (expéditions / SAV)");}
+  if(c.secteur==="BTP"||c.secteur==="Commerce"){S.Academy-=1;R.Academy.push("BTP/Commerce:-1");S.Coach+=1;R.Coach.push("BTP/Commerce:+1");}
   if(c.secteur==="Énergie"){S.Advanced+=1;R.Advanced.push("Énergie:+1");S.Academy+=1;R.Academy.push("Énergie:+1");}
-}
-
-function scoreProtectOut(c){
-  let s=0,r=[];
-  // Signaux forts
-  if(inArr(c.painPoints,"Usurpation sortante","Fraude")){s+=3;r.push("Usurpation/Fraude sortante");}
-  if(inArr(c.painPoints,"Gouvernance")){s+=1;r.push("Visibilité envois");}
-  // Taille & budget
-  if(["11-50","51-100","101-250","250-1000"].includes(c.tailleEntreprise)){s+=2;r.push("Volumétrie envoi utile");}
-  if(c.budget!=="Faible"){s+=1;r.push("Budget ≥ moyen");}
-  // Secteurs à forte émission d’e-mails transactionnels
-  if(["Commerce","Finance","Administration"].includes(c.secteur)){s+=2;r.push("Secteur émetteur");}
-  // Multi-sites → relay sortant souvent requis
-  if(c.multiSitesOuPrestataires){s+=1;r.push("Multi-sites / prestataires");}
-  // Pénalités douces
-  if(c.tailleEntreprise==="1-10"){s-=1;r.push("TPE: bénéfice limité");}
-  // Jamais pénalisé si filtrage entrant existant (compatible)
-  r.push(OUT_HELP);
-  return {score:s,reasons:r};
+  // Protect Out bonuses
+  if(inArr(c.painPoints,"Fraude","Gouvernance")||c.multiSitesOuPrestataires){S.ProtectOut+=3;R.ProtectOut.push("Sortant: fraude/gouvernance/multi-sites");}
+  if(inArr(c.painPoints,"Phishing")){S.ProtectOut+=1;R.ProtectOut.push("Réputation IP & anti-usurpation sortant");}
+  if(c.filtrageMailExistant){S.ProtectOut+=2;R.ProtectOut.push("Compatible filtrage entrant existant");}
 }
 
 function computeIncentives(c, produits){
   const seg=segOf(c.tailleEntreprise); const inc=[]; const has=p=>produits.includes(p);
-  if(seg==="1-50" && has("Protect Essential") && has("Coach")) inc.push("Sikker 3 mois off si souscription <30j");
+  if(seg==="1-50" && has("Essential") && has("Coach")) inc.push("Sikker 3 mois off si souscription <30j");
   if((seg==="51-250"||seg==="251-1000") && produits.length>=3) inc.push("-10% global bundle");
-  if(c.tailleEntreprise==="1000+" && has("Protect Advanced") && has("Coach") && has("Cyber Academy")) inc.push("-8% multi-pays / -12% si ≥2000 licences");
+  if(c.tailleEntreprise==="1000+" && has("Advanced") && has("Coach") && has("Academy")) inc.push("-8% multi-pays / -12% si ≥2000 licences");
   if(["Santé","Éducation"].includes(c.secteur)) inc.push("Academy 3 mois off (pilote)");
   if(c.filtrageMailExistant) inc.push("Coach + Academy à -15% (complément filtrage)");
-  if( has("Protect Out (SMTP sortant)") && (has("Protect Essential")||has("Protect Advanced")) ) inc.push("Protect Out -10% si couplé à Protect");
   return inc;
 }
 
@@ -272,22 +256,22 @@ function scoreAndRecommend(input){
   ({score:S.Coach,reasons:R.Coach}=scoreCoach(c));
   ({score:S.Sikker,reasons:R.Sikker}=scoreSikker(c));
   ({score:S.Academy,reasons:R.Academy}=scoreAcademy(c));
+  S.ProtectOut += 1; R.ProtectOut.push("Base: visibilité des mails sortants");
   applyVerticalTweaks(S,R,c);
-  ({score:S.ProtectOut,reasons:R.ProtectOut}=scoreProtectOut(c));
 
-  let candidates=Object.keys(S);
-
+  let candidates=Object.keys(S).filter(p=>p!=="ProtectOut");
+  // Exclusivité Protect selon taille (business): ≥51 → Advanced, ≤50 → Essential. Si filtrage existant, aucun des deux.
   if(c.filtrageMailExistant){
-    // Filtrage entrant déjà en place → on retire Essential/Advanced uniquement, mais on GARDE ProtectOut
     candidates=candidates.filter(p=>!["Essential","Advanced"].includes(p));
-    R.Essential.push("Retiré: filtrage entrant existant"); R.Advanced.push("Retiré: filtrage entrant existant");
+    R.Essential.push("Retiré: filtrage existant"); R.Advanced.push("Retiré: filtrage existant");
   } else {
-    // Exclusivité Protect (on garde le meilleur des deux)
-    if(S.Advanced>S.Essential){candidates=candidates.filter(p!=="Essential");R.Essential.push("Retiré: Advanced > Essential");}
-    else {candidates=candidates.filter(p!=="Advanced");R.Advanced.push("Retiré: Essential ≥ Advanced");}
+    if(["51-100","101-250","250-1000","1000+"].includes(c.tailleEntreprise)){
+      candidates=candidates.filter(p=>p!=="Essential"); R.Essential.push("Retiré: ≥51 → Advanced obligatoire");
+    } else {
+      candidates=candidates.filter(p=>p!=="Advanced"); R.Advanced.push("Retiré: ≤50 → Essential");
+    }
   }
 
-  // Sensibilisation only
   const onlyHuman=c.painPoints.length>0 && c.painPoints.every(pp=>["Phishing","Fraude","Sensibilisation","Conformité"].includes(pp));
   if(onlyHuman){
     if(["1-10","11-50"].includes(c.tailleEntreprise)){
@@ -309,50 +293,44 @@ function scoreAndRecommend(input){
   const need=Math.min(bundleTarget,maxProducts);
   selected=ranked.filter(x=>selected.includes(x.p)).slice(0,need).map(x=>x.p);
 
-  // Cas spécial: filtrage existant + rien sélectionné ⇒ pousser Coach/Academy
-  if(c.filtrageMailExistant && selected.length===0){
-    selected = ["Coach"];
-    R.Coach.push("Forcé: complément au filtrage existant");
-    if((c.contraintesReglementaires || ["51-100","101-250","250-1000","1000+"].includes(c.tailleEntreprise)) && selected.length<need){
-      selected.push("Academy");
-      R.Academy.push("Forcé: sensibilisation/conformité sans Protect");
-    }
-  }
-
-  // 🔒 Si pas de filtrage existant → TOUJOURS un Protect (Essential ou Advanced)
-  const protectChoice = candidates.includes("Advanced") ? "Advanced" : (candidates.includes("Essential") ? "Essential" : null);
-  if(!c.filtrageMailExistant && protectChoice){
+  // Forcer un Protect (selon taille) si pas de filtrage existant
+  if(!c.filtrageMailExistant){
+    const protectChoice = (["51-100","101-250","250-1000","1000+"].includes(c.tailleEntreprise))?"Advanced":"Essential";
     if(!selected.includes(protectChoice)){
-      selected = [protectChoice, ...selected.filter(p=>p!==protectChoice)];
+      selected=[protectChoice, ...selected.filter(p=>p!==protectChoice)];
       if(selected.length>need){
-        const nonProtectRanked = ranked.filter(r=>r.p!==protectChoice && selected.includes(r.p));
-        if(nonProtectRanked.length){
-          const worst = nonProtectRanked[nonProtectRanked.length-1].p;
-          selected = selected.filter(p=>p!==worst);
-          R[worst].push("Retiré: priorité au Protect (pas de filtrage existant)");
-        }
+        const nonCore=ranked.filter(r=>selected.includes(r.p) && r.p!==protectChoice && r.p!=="ProtectOut");
+        if(nonCore.length){ const worst=nonCore[nonCore.length-1].p; selected=selected.filter(p=>p!==worst); R[worst].push("Retiré: priorité au Protect (pas de filtrage existant)"); }
       }
       R[protectChoice].push("Forcé: base Protect requise (pas de filtrage existant)");
     }
   }
 
-  // Gating effort
+  // Ajouter Protect Out **uniquement si Essential est retenu** (Advanced l'embarque déjà)
+  if(selected.includes("Essential") && !selected.includes("ProtectOut")){
+    const insertAt = selected.indexOf("Essential") + 1;
+    selected.splice(insertAt,0,"ProtectOut");
+    R.ProtectOut.push("Ajout: Protect Out car Essential retenu");
+    // NOTE: Protect Out est un add-on et **ne compte pas** dans la limite de produits ni dans le bundle target
+    // donc on n'enlève rien même si selected.length > need
+  }
+
+  // Gating effort – ne retire pas Protect/ProtectOut – ne retire pas Protect/ProtectOut
   const sumEff=ls=>ls.reduce((a,p)=>a+(Effort[p]||0),0);
   let effort=sumEff(selected), thr=ThresholdEffort[seg];
   if(effort>thr){
     const withDelta=selected
       .map(p=>({p,delta:S[p]-(Effort[p]||0)}))
       .sort((a,b)=>{
-        const aProt=(p=>p==="Essential"||p==="Advanced")(a.p);
-        const bProt=(p=>p==="Essential"||p==="Advanced")(b.p);
-        if(aProt!==bProt) return aProt?1:-1;
+        const aCore=["Essential","Advanced","ProtectOut"].includes(a.p);
+        const bCore=["Essential","Advanced","ProtectOut"].includes(b.p);
+        if(aCore!==bCore) return aCore?1:-1; // retirer d'abord non-core
         return a.delta-b.delta;
       });
     while(effort>thr && withDelta.length){
       const rm=withDelta.shift().p;
-      if(!c.filtrageMailExistant && (rm==="Essential"||rm==="Advanced") && selected.some(p=>p!==rm && (p==="Essential"||p==="Advanced"))===false){
-        continue;
-      }
+      if(!c.filtrageMailExistant && (rm==="Essential"||rm==="Advanced") && !selected.some(p=>["Essential","Advanced"].includes(p) && p!==rm)) continue;
+      if(["Essential","Advanced","ProtectOut"].includes(rm)) continue;
       selected=selected.filter(p=>p!==rm); effort=sumEff(selected); R[rm].push("Retiré: sur-effort");
     }
   }
@@ -360,9 +338,8 @@ function scoreAndRecommend(input){
   const topScores=ranked.map(r=>r.s); const top1=topScores[0]||0; const top2=topScores[1]||0; const gap=Math.max(0,Math.min(10,top1-top2));
   let confidence=Math.round(60*(gap/10)+40*(1-Math.min(1,(effort-thr>0?(effort-thr)/thr:0))));
   if(c.budget==="Faible" && selected.length>2) confidence-=10; confidence=Math.max(0,Math.min(100,confidence));
-  const incentives=computeIncentives(c,selected.map(k=>({Essential:"Protect Essential",Advanced:"Protect Advanced",Coach:"Coach",Sikker:"Sikker",Academy:"Cyber Academy",ProtectOut:"Protect Out (SMTP sortant)"}[k])));
-
-  const labelMap={Essential:"Protect Essential",Advanced:"Protect Advanced",Coach:"Coach",Sikker:"Sikker",Academy:"Cyber Academy",ProtectOut:"Protect Out (SMTP sortant)"};
+  const incentives=computeIncentives(c,selected.filter(p=>p!=="ProtectOut"));
+  const labelMap={Essential:"Protect Essential",Advanced:"Protect Advanced",Coach:"Coach",Sikker:"Sikker",Academy:"Cyber Academy",ProtectOut:"Protect Out"};
   return {
     produitsRecommandes:selected.map(p=>labelMap[p]),
     bundleCible:BundleTargetBySeg[seg],
@@ -373,7 +350,7 @@ function scoreAndRecommend(input){
 }
 
 // ========= UI =========
-const pains=["Phishing","Fraude","Conformité","Accès partagés","Sensibilisation","Gouvernance","Ransomware","Rotation personnel","Usurpation sortante"];
+const pains=["Phishing","Fraude","Conformité","Accès partagés","Sensibilisation","Gouvernance","Ransomware","Rotation personnel"]; 
 const painsWrap=document.getElementById('pains');
 let selectedPains=new Set();
 function renderPainPills(){
@@ -443,10 +420,16 @@ function renderOutput(out){
 }
 
 function run(){
-  const ctx=ctxFromForm();
-  const out=scoreAndRecommend(ctx);
-  renderOutput(out);
-  window.__lastOut=out; // pour copie
+  try{
+    const ctx=ctxFromForm();
+    const out=scoreAndRecommend(ctx);
+    renderOutput(out);
+    window.__lastOut=out; // copie
+    const e=document.getElementById('errBox'); if(e) e.style.display='none';
+  }catch(err){
+    console.error('[RecoBundles] run() error:', err);
+    const e=document.getElementById('errBox'); if(e){ e.style.display='block'; e.textContent = 'Erreur: '+ (err && err.message ? err.message : err); }
+  }
 }
 
 function resetForm(){
@@ -466,7 +449,6 @@ function resetForm(){
   document.getElementById('kIncent').textContent='–';
 }
 
-// Presets
 function applyPreset(key){
   resetForm();
   if(key==='sante-mid'){
@@ -496,50 +478,43 @@ function applyPreset(key){
     document.getElementById('budget').value='Élevé';
     document.getElementById('reg').value='Oui';
     document.getElementById('multi').value='Oui';
-    ['Gouvernance','Sensibilisation','Usurpation sortante'].forEach(p=>selectedPains.add(p));
+    ['Gouvernance','Sensibilisation'].forEach(p=>selectedPains.add(p));
     renderPainPills();
   }
 }
 
-// ====== Auto-tests (sanity) ======
+// Auto-tests
 function runSelfTests(){
   const out=document.getElementById('testsOut'); out.innerHTML='';
   const tests=[];
-  // 1) Exclusivité Essential/Advanced
-  const t1=scoreAndRecommend({secteur:'Industrie',tailleEntreprise:'11-50',maturiteCyber:'Faible',budget:'Faible',contraintesReglementaires:false,multiSitesOuPrestataires:false,painPoints:['Phishing'],filtrageMailExistant:false});
-  tests.push({name:'Exclusivité Protect (≤50 → Essential, pas Advanced)', pass: t1.produitsRecommandes.includes('Protect Essential') && !t1.produitsRecommandes.includes('Protect Advanced')});
-  // 2) Filtrage existant retire Protect (inbound) mais autorise Protect Out
-  const t2=scoreAndRecommend({secteur:'Commerce',tailleEntreprise:'101-250',maturiteCyber:'Moyenne',budget:'Moyen',contraintesReglementaires:false,multiSitesOuPrestataires:true,painPoints:['Usurpation sortante'],filtrageMailExistant:true});
-  tests.push({name:'Filtrage entrant existant → aucun Protect inbound, Protect Out OK', pass: !t2.produitsRecommandes.some(p=>p==='Protect Essential' || p==='Protect Advanced') || t2.produitsRecommandes.includes('Protect Out (SMTP sortant)')});
-  // 3) Sensibilisation only ≥51 force Coach+Academy
-  const t3=scoreAndRecommend({secteur:'Éducation',tailleEntreprise:'101-250',maturiteCyber:'Moyenne',budget:'Moyen',contraintesReglementaires:true,multiSitesOuPrestataires:false,painPoints:['Sensibilisation','Conformité'],filtrageMailExistant:false});
-  tests.push({name:'Sensibilisation-only ≥51 → Coach + Academy', pass: t3.produitsRecommandes.includes('Coach') && t3.produitsRecommandes.includes('Cyber Academy')});
-  // 4) Effort gating (1-50 ne doit pas dépasser 2 produits)
+  const t1=scoreAndRecommend({secteur:'Industrie',tailleEntreprise:'51-100',maturiteCyber:'Moyenne',budget:'Moyen',contraintesReglementaires:false,multiSitesOuPrestataires:false,painPoints:['Phishing'],filtrageMailExistant:false});
+  tests.push({name:'≥51 ⇒ Advanced (pas Essential)', pass: t1.produitsRecommandes.includes('Protect Advanced') && !t1.produitsRecommandes.includes('Protect Essential')});
+  const t2=scoreAndRecommend({secteur:'Santé',tailleEntreprise:'101-250',maturiteCyber:'Élevée',budget:'Élevé',contraintesReglementaires:true,multiSitesOuPrestataires:true,painPoints:['Gouvernance'],filtrageMailExistant:true});
+  tests.push({name:'Filtrage existant → aucun Protect ni Protect Out', pass: !t2.produitsRecommandes.some(p=>p==='Protect Essential' || p==='Protect Advanced' || p==='Protect Out')});
+  const t3=scoreAndRecommend({secteur:'Commerce',tailleEntreprise:'11-50',maturiteCyber:'Faible',budget:'Faible',contraintesReglementaires:false,multiSitesOuPrestataires:false,painPoints:['Fraude'],filtrageMailExistant:false});
+  tests.push({name:'11–50 sans filtrage ⇒ Essential + Protect Out présent', pass: t3.produitsRecommandes.includes('Protect Essential') && t3.produitsRecommandes.includes('Protect Out')});
   const t4=scoreAndRecommend({secteur:'Commerce',tailleEntreprise:'11-50',maturiteCyber:'Moyenne',budget:'Moyen',contraintesReglementaires:false,multiSitesOuPrestataires:true,painPoints:['Phishing','Accès partagés','Fraude'],filtrageMailExistant:false});
-  tests.push({name:'1-50 → max 2 produits (plafond effort/budget)', pass: t4.produitsRecommandes.length<=2});
-  // 5) 1000+ avec contraintes/budget élevé peut aller à 4 produits
-  const t5=scoreAndRecommend({secteur:'Administration',tailleEntreprise:'1000+',maturiteCyber:'Élevée',budget:'Élevé',contraintesReglementaires:true,multiSitesOuPrestataires:true,painPoints:['Gouvernance','Ransomware','Sensibilisation','Usurpation sortante'],filtrageMailExistant:false});
-  tests.push({name:'1000+ contraint/Élevé → 3-4 produits possibles', pass: t5.produitsRecommandes.length>=3});
-
-  tests.forEach(t=>{
-    const el=document.createElement('div'); el.className='test'; el.dataset.pass=t.pass; el.textContent=(t.pass?'✅ ':'❌ ')+t.name; out.appendChild(el);
-  });
+  tests.push({name:'1-50 → max 2 produits (hors Protect Out)', pass: t4.produitsRecommandes.filter(p=>p!=='Protect Out').length<=2});
+  const t5=scoreAndRecommend({secteur:'Administration',tailleEntreprise:'1000+',maturiteCyber:'Élevée',budget:'Élevé',contraintesReglementaires:true,multiSitesOuPrestataires:true,painPoints:['Gouvernance','Ransomware','Sensibilisation'],filtrageMailExistant:false});
+  tests.push({name:'1000+ (Advanced) ⇒ pas de Protect Out', pass: t5.produitsRecommandes.includes('Protect Advanced') && !t5.produitsRecommandes.includes('Protect Out')});
+  tests.forEach(t=>{ const el=document.createElement('div'); el.className='test'; el.dataset.pass=t.pass; el.textContent=(t.pass?'✅ ':'❌ ')+t.name; out.appendChild(el); });
 }
 
 // Wiring
- document.getElementById('run').onclick=run;
- document.getElementById('reset').onclick=resetForm;
- document.getElementById('copy').onclick=()=>{
-   const data={input:ctxFromForm(), output: window.__lastOut||null};
-   navigator.clipboard.writeText(JSON.stringify(data,null,2));
-   alert('Copié dans le presse-papiers !');
- };
- document.querySelectorAll('[data-preset]').forEach(btn=>btn.addEventListener('click',e=>applyPreset(btn.dataset.preset)));
- document.getElementById('runTests').onclick=runSelfTests;
-
- // Boot (preset + première reco)
- applyPreset('sante-mid');
- run();
+window.addEventListener('DOMContentLoaded',()=>{
+  const $=id=>document.getElementById(id);
+  $('run') && $('run').addEventListener('click', run);
+  $('reset') && $('reset').addEventListener('click', resetForm);
+  $('copy') && $('copy').addEventListener('click',()=>{
+    try{ const data={input:ctxFromForm(), output: window.__lastOut||null}; navigator.clipboard.writeText(JSON.stringify(data,null,2)); alert('Copié dans le presse-papiers !'); }
+    catch(e){ console.error(e); }
+  });
+  document.querySelectorAll('[data-preset]').forEach(btn=>btn.addEventListener('click',()=>applyPreset(btn.dataset.preset)));
+  $('runTests') && $('runTests').addEventListener('click', runSelfTests);
+  // Boot
+  applyPreset('sante-mid');
+  run();
+});
 </script>
 </body>
 </html>
